@@ -10,6 +10,7 @@ from json import loads, dumps
 from jurialmunkey.parser import try_int
 from jurialmunkey.futils import check_hash, make_hash, write_skinfile, write_file, load_filecontent
 from jurialmunkey.jsnrpc import get_jsonrpc
+from resources.lib.runtimepaths import runtime_file, first_existing
 
 
 ADDON = xbmcaddon.Addon()
@@ -40,7 +41,12 @@ class ViewTypes(object):
         try:
             return self._content
         except AttributeError:
-            self._content = load_filecontent('special://skin/shortcuts/skinviewtypes.json')
+            filepath = first_existing(
+                runtime_file('shortcuts', 'skinviewtypes.json'),
+                'special://skin/shortcuts/skinviewtypes.json',
+            )
+            xbmc.log(f'script.skinvariables: loading viewtypes config from {filepath}', xbmc.LOGDEBUG)
+            self._content = load_filecontent(filepath)
             return self._content
 
     @property
@@ -242,11 +248,17 @@ class ViewTypes(object):
         folders = [skinfolder] if skinfolder else self.skinfolders
         if folders:
             from resources.lib.xmlhelper import make_xml_includes
+            xbmc.log('script.skinvariables: writing script-skinviewtypes-includes.xml to runtime/includes (legacy disabled)', xbmc.LOGDEBUG)
             write_skinfile(
-                folders=folders, filename='script-skinviewtypes-includes.xml',
+                folders=folders,
+                filename='script-skinviewtypes-includes.xml',
                 content=make_xml_includes(xmltree),
                 checksum='script-skinviewtypes-checksum',
-                hashname='script-skinviewtypes-hash', hashvalue=hashvalue)
+                hashname='script-skinviewtypes-hash',
+                hashvalue=hashvalue,
+                runtime_folder='includes',
+                write_legacy=False,
+            )
 
         write_file(filepath=self.addon_datafile, content=dumps(self.addon_meta))
 
@@ -358,9 +370,12 @@ class ViewTypes(object):
         folders = [skinfolder] if skinfolder else self.skinfolders
 
         for folder in folders:
-            if not xbmcvfs.exists('special://skin/{}/script-skinviewtypes-includes.xml'.format(folder)):
+            runtime_path = runtime_file('includes', 'script-skinviewtypes-includes.xml')
+            legacy_path = 'special://skin/{}/script-skinviewtypes-includes.xml'.format(folder)
+            filepath = first_existing(runtime_path, legacy_path)
+            if not filepath or not xbmcvfs.exists(filepath):
                 return False
-            content = load_filecontent('special://skin/{}/script-skinviewtypes-includes.xml'.format(folder))
+            content = load_filecontent(filepath)
             if content and check_hash(hashname, make_hash(content)):
                 return False
         return True

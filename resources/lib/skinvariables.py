@@ -9,6 +9,7 @@ from json import loads, dumps
 import xml.etree.ElementTree as ET
 from jurialmunkey.parser import try_int, del_empty_keys
 from resources.lib.xmlhelper import make_xml_includes, get_skinfolders
+from resources.lib.runtimepaths import runtime_file, first_existing
 from jurialmunkey.futils import load_filecontent, write_skinfile, make_hash
 
 ADDON = xbmcaddon.Addon()
@@ -20,9 +21,20 @@ class SkinVariables(object):
         self.filename = f'script-{self.template}-includes.xml'
         self.hashname = f'script-{self.template}-hash'
         self.folders = [skinfolder] if skinfolder else get_skinfolders()
-        self.content = self.build_json(f'special://skin/shortcuts/{self.template}.xml')
-        self.content = self.content or load_filecontent(f'special://skin/shortcuts/{self.template}.json')
-        self.meta = loads(self.content) or []
+        runtime_xml = runtime_file('shortcuts', f'{self.template}.xml')
+        legacy_xml = f'special://skin/shortcuts/{self.template}.xml'
+        runtime_json = runtime_file('shortcuts', f'{self.template}.json')
+        legacy_json = f'special://skin/shortcuts/{self.template}.json'
+
+        source_xml = first_existing(runtime_xml, legacy_xml)
+        source_json = first_existing(runtime_json, legacy_json)
+
+        xbmc.log(f'script.skinvariables: loading template xml from {source_xml}', xbmc.LOGDEBUG)
+        self.content = self.build_json(source_xml)
+        if not self.content:
+            xbmc.log(f'script.skinvariables: loading template json from {source_json}', xbmc.LOGDEBUG)
+            self.content = load_filecontent(source_json)
+        self.meta = loads(self.content) if self.content else []
 
     def build_json(self, file):
         xmlstring = load_filecontent(file)
@@ -227,10 +239,19 @@ class SkinVariables(object):
 
         # Save to folder
         if self.folders:
+            xbmc.log(
+                f'script.skinvariables: writing {self.filename} to runtime/includes (legacy disabled)',
+                xbmc.LOGDEBUG,
+            )
             write_skinfile(
-                folders=self.folders, filename=self.filename,
+                folders=self.folders,
+                filename=self.filename,
                 content=make_xml_includes(xmltree, p_dialog=p_dialog),
-                hashvalue=hashvalue, hashname=self.hashname)
+                hashvalue=hashvalue,
+                hashname=self.hashname,
+                runtime_folder='includes',
+                write_legacy=False,
+            )
 
         p_dialog.close()
         xbmc.executebuiltin('ReloadSkin()') if not no_reload else None

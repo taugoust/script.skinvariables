@@ -5,6 +5,7 @@
 from xbmcgui import ListItem, Dialog, INPUT_NUMERIC
 from jurialmunkey.litems import ContainerDirectory
 from resources.lib.kodiutils import get_localized
+from resources.lib.runtimepaths import runtime_file, first_existing
 import jurialmunkey.futils as jmfutils
 
 
@@ -88,9 +89,21 @@ class ListGetSkinUser(ContainerDirectory):
             xbmc.executebuiltin('SetProperty(SkinVariables.SkinUser.LoggingIn,True,Home)')
 
             filename = 'script-skinvariables-skinusers.xml'
-            content = load_filecontent(f'special://skin/shortcuts/skinvariables-skinusers.xmltemplate')
+            template_path = first_existing(
+                runtime_file('shortcuts', 'skinvariables-skinusers.xmltemplate'),
+                'special://skin/shortcuts/skinvariables-skinusers.xmltemplate',
+            )
+            xbmc.log(f'script.skinvariables: loading skinusers template from {template_path}', xbmc.LOGDEBUG)
+            content = load_filecontent(template_path)
             content = content.format(slug=slug if slug != 'default' else '', **kwargs)
-            write_skinfile(folders=[folder], filename=filename, content=content)
+            xbmc.log('script.skinvariables: writing script-skinvariables-skinusers.xml to runtime/includes (legacy disabled)', xbmc.LOGDEBUG)
+            write_skinfile(
+                folders=[folder],
+                filename=filename,
+                content=content,
+                runtime_folder='includes',
+                write_legacy=False,
+            )
 
             import datetime
             last = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")

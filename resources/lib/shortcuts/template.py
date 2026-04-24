@@ -13,6 +13,7 @@ from resources.lib.kodiutils import ProgressDialog, get_localized
 from resources.lib.operations import RuleOperations, check_condition
 from resources.lib.shortcuts.node import ListGetShortcutsNode, get_menunode_lookup
 from resources.lib.shortcuts.xmltojson import xml_to_json
+from resources.lib.runtimepaths import runtime_file, first_existing
 from xml.dom import minidom
 from copy import deepcopy
 
@@ -201,7 +202,12 @@ class ShortcutsTemplate(object):
     def __init__(self, template: str = None):
         self.template = f'skinvariables-generator-{template}' if template else 'skinvariables-generator'
         self.hashname = f'script-{self.template}{self.skinuser}-hash'
-        self.contents = load_filecontent(f'{SKIN_BASEDIR}/{SHORTCUTS_FOLDER}/{self.template}.json')
+        template_path = first_existing(
+            runtime_file('shortcuts', f'{self.template}.json'),
+            f'{SKIN_BASEDIR}/{SHORTCUTS_FOLDER}/{self.template}.json',
+        )
+        xbmc.log(f'script.skinvariables: loading template config from {template_path}', xbmc.LOGDEBUG)
+        self.contents = load_filecontent(template_path)
         self.meta = loads(self.contents) or {}
         self.folder = self.meta.get('folder') or SHORTCUTS_FOLDER
         self.p_dialog = None
@@ -218,6 +224,19 @@ class ShortcutsTemplate(object):
         return self._skinuser
 
     @property
+    def runtime_folder(self):
+        try:
+            return self._runtime_folder
+        except AttributeError:
+            if self.folder == '1080i' or self.filename.endswith('.xml'):
+                self._runtime_folder = 'includes'
+            elif self.folder == 'shortcuts' or self.folder.startswith('shortcuts/'):
+                self._runtime_folder = self.folder
+            else:
+                self._runtime_folder = self.folder
+            return self._runtime_folder
+
+    @property
     def filepath(self):
         try:
             return self._filepath
@@ -225,7 +244,7 @@ class ShortcutsTemplate(object):
             return self.get_filepath()
 
     def get_filepath(self):
-        self._filepath = f'{SKIN_BASEDIR}/{self.folder}/{self.filename}'
+        self._filepath = runtime_file(self.runtime_folder, self.filename)
         return self._filepath
 
     @property
@@ -321,7 +340,19 @@ class ShortcutsTemplate(object):
                 self.meta['getnfo'] = {k: xbmc.getInfoLabel(v) for k, v in self.meta['getnfo'].items()} if 'getnfo' in self.meta else {}
                 self.meta['getnfo'].update(kwargs)
                 self.meta['getnfo'].update(RuleOperations(self.meta['addnfo'], **self.meta['getnfo']).params) if 'addnfo' in self.meta else {}
-                write_skinfile(folders=[self.folder], filename=self.filename, content=self.create_xml(), hashvalue=hashvalue, hashname=self.hashname)
+                xbmc.log(
+                    f'script.skinvariables: writing {self.filename} to runtime/{self.runtime_folder} (legacy disabled)',
+                    xbmc.LOGDEBUG,
+                )
+                write_skinfile(
+                    folders=[self.folder],
+                    filename=self.filename,
+                    content=self.create_xml(),
+                    hashvalue=hashvalue,
+                    hashname=self.hashname,
+                    runtime_folder=self.runtime_folder,
+                    write_legacy=False,
+                )
 
         if no_reload:
             return
